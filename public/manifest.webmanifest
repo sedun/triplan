@@ -1,0 +1,13 @@
+{
+  "name": "Triplan — 여행 일정·준비물 공유",
+  "short_name": "Triplan",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f6f8fb",
+  "theme_color": "#1f6feb",
+  "lang": "ko",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
