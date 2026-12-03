@@ -83,6 +83,13 @@ export async function extractTrip(provider: AIProvider, input: AIInputPart[]): P
   return data;
 }
 
+/** "제2여객터미널", "Terminal 1", "T2" → "2" / 숫자가 없으면 원문 유지 */
+function normTerminal(t: string | null): string | null {
+  if (!t?.trim()) return null;
+  const m = t.match(/(?:^|[^0-9])(\d{1,2})(?:[^0-9]|$)/) ?? t.match(/^\s*T\s*([A-Z0-9]+)\s*$/i);
+  return m ? m[1] : t.trim();
+}
+
 export function extractionToPlan(x: ExtractOutput, inputWarnings: string[]): TripPlan {
   return {
     title: x.title,
@@ -94,8 +101,8 @@ export function extractionToPlan(x: ExtractOutput, inputWarnings: string[]): Tri
       id: randomUUID(),
       flightNumber: f.flightNumber ? f.flightNumber.replace(/\s+/g, "").toUpperCase() : null,
       airline: f.airline,
-      departure: f.departure,
-      arrival: f.arrival,
+      departure: { ...f.departure, terminal: normTerminal(f.departure.terminal) },
+      arrival: { ...f.arrival, terminal: normTerminal(f.arrival.terminal) },
       bookingRef: f.bookingRef,
       sourceQuote: f.sourceQuote,
       verification: null,

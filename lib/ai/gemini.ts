@@ -30,14 +30,19 @@ function toParts(input: AIInputPart[]): Part[] {
   });
 }
 
-function toAIError(err: unknown): AIError {
+function toAIError(err: unknown, stage: "search" | "generate" = "generate"): AIError {
   if (err instanceof AIError) return err;
+  console.error("[gemini]", err);
   if (err instanceof ApiError) {
     const s = err.status;
     if (s === 401 || s === 403) return new AIError("auth", "Gemini API 인증에 실패했습니다. 서버의 GEMINI_API_KEY를 확인하세요.", 503);
-    if (s === 429) return new AIError("rate_limit", "Gemini 요청 한도를 초과했습니다. 잠시 후 다시 시도하세요.", 429);
+    if (s === 429)
+      return stage === "search"
+        ? new AIError("rate_limit", "Gemini의 Google 검색 그라운딩 한도를 초과했습니다. 무료 등급 키는 검색 사용이 제한될 수 있으니 Google AI Studio에서 결제(유료 등급)를 켜거나 Claude를 사용하세요.", 429)
+        : new AIError("rate_limit", "Gemini 요청 한도를 초과했습니다. 잠시 후 다시 시도하거나 Google AI Studio에서 한도·결제 상태를 확인하세요.", 429);
     if (s === 400 || s === 404) return new AIError("bad_request", `Gemini 요청이 거부되었습니다: ${err.message}`, 400);
-    if (s >= 500) return new AIError("overloaded", "Gemini 서비스가 일시적으로 응답하지 않습니다. 잠시 후 다시 시도하세요.", 503);
+    if (s >= 500)
+      return new AIError("overloaded", `Gemini(${GEMINI_MODEL})가 일시적으로 과부하 상태입니다. 잠시 후 다시 시도하거나 다른 모델/AI를 사용하세요.`, 503);
     return new AIError("api", `Gemini API 오류 (${s}): ${err.message}`, 502);
   }
   const e = err as Error;
@@ -57,17 +62,18 @@ function checkFinish(res: GenerateContentResponse) {
     throw new AIError("refusal", `Gemini가 응답을 중단했습니다 (${reason}). 입력 내용을 확인 후 다시 시도하세요.`, 422);
 }
 
-async function call(fn: () => Promise<GenerateContentResponse>): Promise<GenerateContentResponse> {
-  // 일시적 과부하(5xx)만 한 번 재시도
+async function call(fn: () => Promise<GenerateContentResponse>, stage: "search" | "generate" = "generate"): Promise<GenerateContentResponse> {
+  // 일시적 과부하(5xx, 예: 503 "high demand")는 간격을 늘려 최대 3번 재시도
+  const waits = [2000, 5000, 10000];
   for (let attempt = 0; ; attempt++) {
     try {
       return await fn();
     } catch (err) {
-      if (attempt === 0 && err instanceof ApiError && err.status >= 500) {
-        await new Promise((r) => setTimeout(r, 2000));
+      if (attempt < waits.length && err instanceof ApiError && err.status >= 500) {
+        await new Promise((r) => setTimeout(r, waits[attempt]));
         continue;
       }
-      throw toAIError(err);
+      throw toAIError(err, stage);
     }
   }
 }
@@ -103,6 +109,7 @@ export async function runGemini<T extends z.ZodType>(opts: RunOptions<T>): Promi
           maxOutputTokens: 32768,
         },
       }),
+      "search",
     );
     checkFinish(research);
     const seen = new Map<string, SourceRef>();

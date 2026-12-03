@@ -39,6 +39,8 @@
 - 고른 AI의 키가 없으면 다른 AI로 몰래 바꾸지 않고 에러를 낸다
 - Gemini 검색 단계는 두 번 호출한다: ① `googleSearch`로 조사 → `groundingMetadata.groundingChunks`의 실제 출처 수집,
   ② 조사 결과만 근거로 JSON 스키마 출력(출처는 `S번호`로만 인용 → 실제 출처로 치환). 모델이 URL을 지어낼 수 없다
+- **무료 등급 Gemini 키는 검색 그라운딩 호출이 429로 막힐 수 있다**(2026-12 실측: 일정 추출은 동작, 경로·항공·준비물 생성은 실패). 결제(유료 등급)를 켜거나 Claude를 쓴다
+- 모델 과부하(503)는 간격을 늘려 3번 재시도 후 에러로 알린다. 잦으면 `GEMINI_MODEL`을 바꾼다
 - Gemini 출처 링크는 Google의 리다이렉트 주소(`vertexaisearch.cloud.google.com/...`)이며 클릭하면 원문으로 이동한다
 
 ## 권한
