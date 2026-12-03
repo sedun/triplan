@@ -9,8 +9,8 @@
 |---|---|
 | 프레임워크 | Next.js 16 (App Router), TypeScript |
 | DB | Postgres (`postgres` 드라이버, `db/schema.sql`) — Vercel Postgres / Neon / Supabase 등 |
-| AI | Anthropic Claude (`claude-opus-5-5`, adaptive thinking, 서버측 refusal fallback) |
-| 검색 그라운딩 | Claude 서버 도구 `web_search` / `web_fetch` (항공편 대조, 공항 안내, 여행지 사실 정보) |
+| AI | Claude (`claude-opus-5-5`) 또는 Gemini (`gemini-3.8-flash`, `GEMINI_MODEL`로 변경) — 키가 있는 것만 활성화, 둘 다 있으면 화면에서 선택 |
+| 검색 그라운딩 | Claude: 서버 도구 `web_search`/`web_fetch` · Gemini: Google Search Grounding (`googleSearch`) |
 | 항공편 조회 API | AeroDataBox(선택, `AERODATABOX_API_KEY`) — `lib/flights/provider.ts` |
 | 실시간 공유 | 5초 rev 비교 폴링(변경 없으면 204) |
 | 오프라인 | Service Worker(`public/sw.js`) + localStorage 스냅샷 + 변경 대기열 |
@@ -32,6 +32,15 @@
   읽을 수 있는 입력이 하나도 없으면 AI를 호출하지 않음 (`lib/fetchUrl.ts`). 내부망 주소(SSRF) 차단
 - 추천 경로는 사용자 일정과 분리 저장되어 'AI 추천'으로 표시
 
+## AI 공급자 (Claude / Gemini)
+
+- `lib/ai/runner.ts`가 공급자를 고르고, `lib/ai/anthropic.ts` · `lib/ai/gemini.ts`가 실제 호출을 담당한다. 프롬프트와 스키마는 공용
+- 여행마다 사용한 AI를 저장(`trips.ai_provider`)하고, 편집 권한자는 여행 화면에서 AI를 바꿔 경로·준비물을 다시 만들 수 있다
+- 고른 AI의 키가 없으면 다른 AI로 몰래 바꾸지 않고 에러를 낸다
+- Gemini 검색 단계는 두 번 호출한다: ① `googleSearch`로 조사 → `groundingMetadata.groundingChunks`의 실제 출처 수집,
+  ② 조사 결과만 근거로 JSON 스키마 출력(출처는 `S번호`로만 인용 → 실제 출처로 치환). 모델이 URL을 지어낼 수 없다
+- Gemini 출처 링크는 Google의 리다이렉트 주소(`vertexaisearch.cloud.google.com/...`)이며 클릭하면 원문으로 이동한다
+
 ## 권한
 
 - 공유 링크(`/t/:token`, 추측 불가능한 128bit 토큰): 열람, 준비물 체크, 준비물 추가
@@ -40,11 +49,14 @@
 
 ## 로컬 실행
 
+Node.js 20 이상과 Docker가 필요하다 (Docker 대신 Neon 무료 Postgres URL을 써도 된다).
+
 ```bash
-cp .env.example .env.local   # DATABASE_URL, ANTHROPIC_API_KEY 입력
+docker compose up -d          # 로컬 Postgres (localhost:5432)
+cp .env.example .env.local    # GEMINI_API_KEY 또는 ANTHROPIC_API_KEY 입력
 npm install
-DATABASE_URL=... npm run db:migrate
-npm run dev
+npm run db:migrate
+npm run dev                   # http://localhost:3000
 ```
 
 서비스 워커는 production 빌드(`npm run build && npm start`)에서만 등록된다.

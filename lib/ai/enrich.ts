@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { keepVerifiedSources, runStructured } from "./runner";
+import { keepVerifiedSources, runStructured, type AIProvider } from "./runner";
 import { flightApiConfigured, verifyWithFlightApi } from "@/lib/flights/provider";
 import { RouteDay, SourceRef, type FlightVerification, type TripPlan } from "@/lib/types";
 
@@ -50,7 +50,7 @@ const SYSTEM = `당신은 정확성을 최우선으로 하는 여행 플래너�
 공통: 한국어로 작성. sources 에는 실제로 검색/열람한 URL만 넣습니다(지어낸 URL 금지).
 결과는 submit_enrichment 도구로 제출하세요.`;
 
-export async function enrichPlan(plan: TripPlan): Promise<TripPlan> {
+export async function enrichPlan(provider: AIProvider, plan: TripPlan): Promise<TripPlan> {
   const now = new Date().toISOString();
 
   // 1. 항공편 API 대조 (설정된 경우) — 결정적 데이터 우선
@@ -92,10 +92,10 @@ export async function enrichPlan(plan: TripPlan): Promise<TripPlan> {
       : "route: 모든 날짜에 대해 추천 경로를 만드세요.",
   ].join("\n");
 
-  const { data, visitedSources } = await runStructured({
+  const { data, visitedSources } = await runStructured(provider, {
     system: SYSTEM,
-    content: [{ type: "text", text: `${instructions}\n\n<trip>\n${JSON.stringify(payload, null, 2)}\n</trip>` }],
-    resultTool: {
+    input: [{ type: "text", text: `${instructions}\n\n<trip>\n${JSON.stringify(payload, null, 2)}\n</trip>` }],
+    result: {
       name: "submit_enrichment",
       description: "항공편 대조 결과, 공항 안내, 추천 경로를 제출한다.",
       schema: EnrichOutput,

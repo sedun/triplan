@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { db } from "./db";
 import { themeFor } from "./themes";
+import type { AIProvider } from "./ai/common";
 import type { ChecklistItem, ChecklistMeta, JobStatus, Memo, Traveler, TripPlan, TripState } from "./types";
 
 const STALE_JOB_MS = 6 * 60 * 1000;
@@ -16,6 +17,7 @@ type TripRow = {
   theme: string;
   plan: TripPlan;
   checklist_meta: ChecklistMeta | null;
+  ai_provider: AIProvider | null;
   enrich_status: JobStatus;
   enrich_error: string | null;
   enrich_started_at: Date | null;
@@ -26,13 +28,13 @@ type TripRow = {
   updated_at: Date;
 };
 
-export async function createTrip(plan: TripPlan): Promise<{ shareToken: string; ownerKey: string }> {
+export async function createTrip(plan: TripPlan, aiProvider: AIProvider | null): Promise<{ shareToken: string; ownerKey: string }> {
   const shareToken = newToken(16);
   const ownerKey = newToken(24);
   const theme = themeFor(plan.destinations.map((d) => d.countryCode));
   await db()`
-    insert into trips (share_token, owner_key_hash, title, theme, plan)
-    values (${shareToken}, ${hashKey(ownerKey)}, ${plan.title}, ${theme}, ${db().json(plan as never)})`;
+    insert into trips (share_token, owner_key_hash, title, theme, plan, ai_provider)
+    values (${shareToken}, ${hashKey(ownerKey)}, ${plan.title}, ${theme}, ${db().json(plan as never)}, ${aiProvider})`;
   return { shareToken, ownerKey };
 }
 
@@ -85,6 +87,7 @@ export async function loadState(row: TripRow): Promise<TripState> {
       checkedAt: i.checked_at?.toISOString() ?? null,
     })),
     checklistMeta: row.checklist_meta,
+    aiProvider: row.ai_provider,
     memos: memos.map((m) => ({
       id: m.id,
       dayNumber: m.day_number,
@@ -118,6 +121,10 @@ export async function updatePlan(tripId: string, plan: TripPlan) {
 }
 
 /* ---------- 비동기 AI 작업 상태 ---------- */
+
+export async function setAiProvider(tripId: string, p: AIProvider) {
+  await db()`update trips set ai_provider = ${p} where id = ${tripId} and ai_provider is distinct from ${p}`;
+}
 
 export async function tryStartJob(tripId: string, job: "enrich" | "checklist"): Promise<boolean> {
   const cutoff = new Date(Date.now() - STALE_JOB_MS);

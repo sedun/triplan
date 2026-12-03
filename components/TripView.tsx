@@ -10,6 +10,7 @@ import { ItineraryTab } from "./ItineraryTab";
 import { FlightsTab } from "./FlightsTab";
 import { ChecklistTab } from "./ChecklistTab";
 import { ShareTab } from "./ShareTab";
+import { ProviderSelect, useProviders } from "@/lib/client/useProviders";
 
 type Tab = "itinerary" | "flights" | "checklist" | "share";
 
@@ -36,13 +37,18 @@ function TripInner({ token, autoStart }: { token: string; autoStart: boolean }) 
   const [tab, setTab] = useState<Tab>("itinerary");
   const [jobError, setJobError] = useState<string | null>(null);
   const started = useRef(false);
+  const providers = useProviders();
+  const [engine, setEngine] = useState<string | null>(null);
   const d = t.data;
   const owner = Boolean(d?.isOwner);
+  // 직접 고른 AI → 이 여행에 저장된 AI(서버에 키가 있을 때) → 서버 기본 AI
+  const aiEngine =
+    engine ?? (d?.aiProvider && providers?.some((p) => p.id === d.aiProvider) ? d.aiProvider : providers?.[0]?.id ?? null);
 
   const runEnrich = async () => {
     setJobError(null);
     try {
-      const p = api("/api/trips/" + token + "/enrich", { method: "POST" }, getOwnerKey(token));
+      const p = api("/api/trips/" + token + "/enrich" + (aiEngine ? `?provider=${aiEngine}` : ""), { method: "POST" }, getOwnerKey(token));
       setTimeout(() => void t.refresh(), 800); // '생성 중' 상태를 바로 표시
       await p;
     } catch (e) {
@@ -106,6 +112,12 @@ function TripInner({ token, autoStart }: { token: string; autoStart: boolean }) 
       </section>
 
       <main className="container" style={{ paddingBottom: 80 }}>
+        {owner && providers && providers.length > 0 && (
+          <div className="row" style={{ marginTop: 12 }}>
+            <ProviderSelect list={providers} value={aiEngine} onChange={setEngine} compact />
+            {providers.length > 1 && <span className="small muted">경로·준비물을 다시 만들 때 사용할 AI</span>}
+          </div>
+        )}
         {owner && (
           <div className="steps">
             {[
@@ -146,7 +158,7 @@ function TripInner({ token, autoStart }: { token: string; autoStart: boolean }) 
 
         {tab === "itinerary" && <ItineraryTab data={d} owner={owner} token={token} mutate={t.mutate} onEnrich={runEnrich} onSaved={t.refresh} />}
         {tab === "flights" && <FlightsTab data={d} owner={owner} onEnrich={runEnrich} />}
-        {tab === "checklist" && <ChecklistTab data={d} owner={owner} token={token} mutate={t.mutate} refresh={t.refresh} online={t.online} />}
+        {tab === "checklist" && <ChecklistTab data={d} owner={owner} token={token} mutate={t.mutate} refresh={t.refresh} online={t.online} provider={aiEngine} />}
         {tab === "share" && <ShareTab data={d} owner={owner} token={token} />}
       </main>
 

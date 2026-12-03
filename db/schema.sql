@@ -56,3 +56,6 @@ create table if not exists memos (
   updated_at timestamptz not null default now()
 );
 create index if not exists memos_trip_idx on memos(trip_id);
+
+-- v2: 여행별로 사용할 AI (anthropic | gemini)
+alter table trips add column if not exists ai_provider text;

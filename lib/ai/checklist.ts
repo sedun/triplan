@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { keepVerifiedSources, runStructured } from "./runner";
+import { keepVerifiedSources, runStructured, type AIProvider } from "./runner";
 import { AGE_GROUP_LABEL, SourceRef, type ChecklistMeta, type TripPlan, type Traveler } from "@/lib/types";
 
 const Item = z.object({
@@ -44,7 +44,7 @@ export type GeneratedChecklist = {
   items: { travelerId: string | null; category: string; label: string; reason: string | null; priority: "essential" | "recommended" }[];
 };
 
-export async function generateChecklist(plan: TripPlan, travelers: Traveler[]): Promise<GeneratedChecklist> {
+export async function generateChecklist(provider: AIProvider, plan: TripPlan, travelers: Traveler[]): Promise<GeneratedChecklist> {
   const payload = {
     title: plan.title,
     startDate: plan.startDate,
@@ -54,10 +54,10 @@ export async function generateChecklist(plan: TripPlan, travelers: Traveler[]): 
     activities: plan.days.flatMap((d) => d.items.map((i) => i.title)).slice(0, 60),
     travelers: travelers.map((t) => ({ travelerId: t.id, name: t.name, ageGroup: AGE_GROUP_LABEL[t.ageGroup], note: t.note })),
   };
-  const { data, visitedSources } = await runStructured({
+  const { data, visitedSources } = await runStructured(provider, {
     system: SYSTEM,
-    content: [{ type: "text", text: `<trip>\n${JSON.stringify(payload, null, 2)}\n</trip>` }],
-    resultTool: {
+    input: [{ type: "text", text: `<trip>\n${JSON.stringify(payload, null, 2)}\n</trip>` }],
+    result: {
       name: "submit_checklist",
       description: "여행지 사실 정보와 공용/개인별 준비물 체크리스트를 제출한다.",
       schema: ChecklistOutput,

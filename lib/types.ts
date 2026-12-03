@@ -167,6 +167,7 @@ export type TripState = {
   travelers: Traveler[];
   checklist: ChecklistItem[];
   checklistMeta: ChecklistMeta | null;
+  aiProvider: "anthropic" | "gemini" | null;
   memos: Memo[];
   enrich: { status: JobStatus; error: string | null };
   checklistJob: { status: JobStatus; error: string | null };

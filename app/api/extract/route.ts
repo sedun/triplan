@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import type { BetaContentBlockParam } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 import { extractTrip, extractionToPlan } from "@/lib/ai/extract";
+import { resolveProvider, type AIInputPart } from "@/lib/ai/runner";
 import { errorResponse, HttpError } from "@/lib/api";
 import { readUrl } from "@/lib/fetchUrl";
 
@@ -27,7 +27,8 @@ export async function POST(req: Request) {
     if (!text && urls.length === 0 && files.length === 0)
       throw new HttpError(400, "일정표 텍스트, URL, 이미지/PDF 중 하나 이상을 입력하세요.");
 
-    const content: BetaContentBlockParam[] = [];
+    const provider = resolveProvider(String(form.get("provider") ?? "") || null);
+    const content: AIInputPart[] = [];
     const warnings: string[] = [];
 
     for (const f of files) {
@@ -35,9 +36,9 @@ export async function POST(req: Request) {
       const data = Buffer.from(await f.arrayBuffer()).toString("base64");
       if (IMAGE_TYPES.has(f.type)) {
         content.push({ type: "text", text: `[첨부 이미지: ${f.name}]` });
-        content.push({ type: "image", source: { type: "base64", media_type: f.type as "image/jpeg", data } });
+        content.push({ type: "image", mediaType: f.type as "image/jpeg", data });
       } else if (f.type === "application/pdf") {
-        content.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data }, title: f.name });
+        content.push({ type: "pdf", data, title: f.name });
       } else {
         throw new HttpError(400, `'${f.name}': 지원하지 않는 파일 형식입니다 (JPG/PNG/WEBP/GIF/PDF).`);
       }
@@ -50,7 +51,7 @@ export async function POST(req: Request) {
         continue;
       }
       if (r.contentType === "pdf" && r.pdfBase64) {
-        content.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data: r.pdfBase64 }, title: r.url });
+        content.push({ type: "pdf", data: r.pdfBase64, title: r.url });
       } else {
         content.push({ type: "text", text: `<page url="${r.url}" title="${r.title ?? ""}">\n${r.text}\n</page>` });
       }
@@ -67,14 +68,14 @@ export async function POST(req: Request) {
     }
 
     content.push({ type: "text", text: "위 입력에서 여행 정보를 추출해 submit_extraction 으로 제출하세요." });
-    const out = await extractTrip(content);
+    const out = await extractTrip(provider, content);
     if (!out.hasTravelContent) {
       return NextResponse.json(
         { error: `입력에서 여행 일정이나 항공편 정보를 찾지 못했습니다. ${out.notTravelReason ?? ""}`.trim(), urlResults: strip(urlResults) },
         { status: 422 },
       );
     }
-    return NextResponse.json({ plan: extractionToPlan(out, warnings), urlResults: strip(urlResults) });
+    return NextResponse.json({ plan: extractionToPlan(out, warnings), provider, urlResults: strip(urlResults) });
   } catch (err) {
     return errorResponse(err);
   }

@@ -12,11 +12,12 @@ type Props = {
   mutate: (op: PendingOp) => void;
   refresh: () => void;
   online: boolean;
+  provider: string | null;
 };
 
 const COMMON = "common";
 
-export function ChecklistTab({ data, owner, token, mutate, refresh, online }: Props) {
+export function ChecklistTab({ data, owner, token, mutate, refresh, online, provider }: Props) {
   const [view, setView] = useState<string>("all");
   const [me, setMeState] = useState<string | null>(null);
   const [genError, setGenError] = useState<string | null>(null);
@@ -30,7 +31,7 @@ export function ChecklistTab({ data, owner, token, mutate, refresh, online }: Pr
   const generate = async () => {
     setGenError(null);
     try {
-      const p = api(`/api/trips/${token}/checklist`, { method: "POST" }, getOwnerKey(token));
+      const p = api(`/api/trips/${token}/checklist${provider ? `?provider=${provider}` : ""}`, { method: "POST" }, getOwnerKey(token));
       setTimeout(refresh, 800);
       await p;
     } catch (e) {

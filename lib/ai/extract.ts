@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import type { BetaContentBlockParam } from "@anthropic-ai/sdk/resources/beta/messages/messages";
-import { runStructured } from "./runner";
+import { runStructured, type AIInputPart, type AIProvider } from "./runner";
 import type { TripPlan } from "@/lib/types";
 
 const Endpoint = z.object({
@@ -70,11 +69,11 @@ const SYSTEM = `당신은 여행 일정표·항공권 예약 내역에서 정보
 
 결과는 반드시 submit_extraction 도구로 제출하세요.`;
 
-export async function extractTrip(content: BetaContentBlockParam[]): Promise<ExtractOutput> {
-  const { data } = await runStructured({
+export async function extractTrip(provider: AIProvider, input: AIInputPart[]): Promise<ExtractOutput> {
+  const { data } = await runStructured(provider, {
     system: SYSTEM,
-    content,
-    resultTool: {
+    input,
+    result: {
       name: "submit_extraction",
       description: "입력에서 추출한 여행 기본 정보·항공편·일정을 제출한다.",
       schema: ExtractOutput,

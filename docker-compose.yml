@@ -1,0 +1,14 @@
+# 로컬 테스트용 Postgres. 실행: docker compose up -d
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: triplan
+      POSTGRES_PASSWORD: triplan
+      POSTGRES_DB: triplan
+    ports:
+      - "5432:5432"
+    volumes:
+      - triplan-db:/var/lib/postgresql/data
+volumes:
+  triplan-db:

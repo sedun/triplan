@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { PlanEditor, planProblems } from "@/components/PlanEditor";
 import { api, ApiError, rememberTrip, setOwnerKey } from "@/lib/client/store";
 import { themeFor } from "@/lib/themes";
+import { ProviderSelect, useProviders } from "@/lib/client/useProviders";
 import type { TripPlan } from "@/lib/types";
 
 type UrlResult = { url: string; ok: boolean; reason?: string };
@@ -40,6 +41,9 @@ export default function NewTrip() {
   const [plan, setPlan] = useState<TripPlan | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const [elapsed, setElapsed] = useState(0);
+  const providers = useProviders();
+  const [provider, setProvider] = useState<string | null>(null);
+  const activeProvider = provider ?? providers?.[0]?.id ?? null;
 
   useEffect(() => {
     if (phase !== "extracting") return;
@@ -75,6 +79,7 @@ export default function NewTrip() {
     const fd = new FormData();
     fd.set("text", text);
     fd.set("urls", urls);
+    if (activeProvider) fd.set("provider", activeProvider);
     files.forEach((f) => fd.append("files", f.file));
     try {
       const res = await fetch("/api/extract", { method: "POST", body: fd });
@@ -106,7 +111,7 @@ export default function NewTrip() {
     try {
       const { shareToken, ownerKey } = await api<{ shareToken: string; ownerKey: string }>("/api/trips", {
         method: "POST",
-        body: JSON.stringify({ plan }),
+        body: JSON.stringify({ plan, provider: activeProvider }),
       });
       setOwnerKey(shareToken, ownerKey);
       rememberTrip({
@@ -183,6 +188,15 @@ export default function NewTrip() {
               </div>
             </div>
 
+            {providers && providers.length === 0 && (
+              <div className="alert error">서버에 AI API 키(ANTHROPIC_API_KEY 또는 GEMINI_API_KEY)가 설정되어 있지 않아 일정을 분석할 수 없습니다.</div>
+            )}
+            {providers && providers.length > 0 && (
+              <div className="card">
+                <ProviderSelect list={providers} value={activeProvider} onChange={setProvider} />
+                <div className="small muted" style={{ marginTop: 4 }}>선택한 AI가 이 여행의 추출·경로·준비물 생성에 쓰입니다. 나중에 여행 화면에서 바꿀 수 있어요.</div>
+              </div>
+            )}
             {urlResults.some((r) => !r.ok) && (
               <div className="alert warn">
                 <b>읽지 못한 URL</b>
