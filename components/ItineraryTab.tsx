@@ -6,16 +6,28 @@ import type { Memo, TripPlan } from "@/lib/types";
 import { PlanEditor, planProblems } from "./PlanEditor";
 import { Sources } from "./Sources";
 
+const mapSearch = (q: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
+
+function dayRouteUrl(places: string[]): string | null {
+  if (places.length < 2) return null;
+  const [origin, ...rest] = places;
+  const destination = rest.pop()!;
+  const u = new URLSearchParams({ api: "1", origin, destination, travelmode: "transit" });
+  if (rest.length) u.set("waypoints", rest.slice(0, 8).join("|"));
+  return `https://www.google.com/maps/dir/?${u}`;
+}
+
 type Props = {
   data: Snapshot;
   owner: boolean;
   token: string;
   mutate: (op: PendingOp) => void;
-  onEnrich: () => void;
+  onEnrich: (() => void) | null;
+  aiAvailable: boolean;
   onSaved: () => void;
 };
 
-export function ItineraryTab({ data, owner, token, mutate, onEnrich, onSaved }: Props) {
+export function ItineraryTab({ data, owner, token, mutate, onEnrich, aiAvailable, onSaved }: Props) {
   const plan = data.plan;
   const [editing, setEditing] = useState<TripPlan | null>(null);
   const [saving, setSaving] = useState(false);
@@ -63,9 +75,11 @@ export function ItineraryTab({ data, owner, token, mutate, onEnrich, onSaved }: 
       {owner && (
         <div className="row" style={{ marginBottom: 4 }}>
           <button className="btn secondary small" onClick={() => setEditing(structuredClone(plan))}>일정·항공 수정</button>
-          <button className="btn secondary small" onClick={onEnrich} disabled={data.enrich.status === "running"}>
-            {plan.route ? "경로·항공 정보 다시 만들기" : "추천 경로·항공 정보 만들기"}
-          </button>
+          {onEnrich && (
+            <button className="btn secondary small" onClick={onEnrich} disabled={data.enrich.status === "running"}>
+              {aiAvailable ? (plan.route ? "경로·항공 정보 다시 만들기" : "추천 경로·항공 정보 만들기") : "항공편 운항 정보 대조"}
+            </button>
+          )}
         </div>
       )}
 
@@ -94,6 +108,10 @@ export function ItineraryTab({ data, owner, token, mutate, onEnrich, onSaved }: 
             <div className="day-head">
               <span className="num">Day {day.dayNumber}</span>
               <span className="muted">{day.date ?? ""}{day.title ? ` · ${day.title}` : ""}</span>
+              {(() => {
+                const url = dayRouteUrl(day.items.map((i) => i.location).filter((x): x is string => Boolean(x)));
+                return url ? <a className="small" style={{ marginLeft: "auto" }} href={url} target="_blank" rel="noopener noreferrer">🗺 구글 지도 경로 ↗</a> : null;
+              })()}
             </div>
             <MemoList memos={memosFor(day.dayNumber, null)} owner={owner} mutate={mutate} />
             {owner && <AddMemo day={day.dayNumber} after={null} mutate={mutate} label="+ 이 날 메모" />}
@@ -111,7 +129,7 @@ export function ItineraryTab({ data, owner, token, mutate, onEnrich, onSaved }: 
                   <div className="tl-item card" style={{ marginTop: 8 }}>
                     {it.time && <span className="time">{it.time}</span>}
                     <b>{it.title}</b>
-                    {it.location && <div className="small muted">📍 {it.location}</div>}
+                    {it.location && <div className="small muted">📍 <a href={mapSearch(it.location)} target="_blank" rel="noopener noreferrer">{it.location}</a></div>}
                     {it.description && <div className="small" style={{ marginTop: 4 }}>{it.description}</div>}
                   </div>
                   <MemoList memos={memosFor(day.dayNumber, it.id)} owner={owner} mutate={mutate} />

@@ -3,6 +3,7 @@
 import type { Snapshot } from "@/lib/client/store";
 import type { AirportGuide, Flight, FlightEndpoint, FlightVerification } from "@/lib/types";
 import { Sources } from "./Sources";
+import { AIRPORTS, flightStatusUrl } from "@/lib/airports";
 
 const VERIFY: Record<FlightVerification["status"], [string, string]> = {
   match: ["ok", "운항 정보 일치"],
@@ -19,7 +20,7 @@ function when(e: FlightEndpoint) {
   return { time: e.timeAsWritten ?? "--:--", date: "날짜 미확정" };
 }
 
-export function FlightsTab({ data, owner, onEnrich }: { data: Snapshot; owner: boolean; onEnrich: () => void }) {
+export function FlightsTab({ data, owner, onEnrich }: { data: Snapshot; owner: boolean; onEnrich: (() => void) | null }) {
   const flights = data.plan.flights;
   if (flights.length === 0) {
     return <p className="muted" style={{ marginTop: 16 }}>등록된 항공편이 없습니다.{owner && " ‘일정’ 탭의 ‘일정·항공 수정’에서 추가할 수 있어요."}</p>;
@@ -27,7 +28,7 @@ export function FlightsTab({ data, owner, onEnrich }: { data: Snapshot; owner: b
   const notChecked = flights.some((f) => !f.verification);
   return (
     <div className="stack" style={{ marginTop: 8 }}>
-      {notChecked && data.enrich.status !== "running" && owner && (
+      {onEnrich && notChecked && data.enrich.status !== "running" && owner && (
         <div className="alert info row">
           <span>아직 운항 정보 대조와 공항 안내가 없는 항공편이 있어요.</span>
           <button className="btn small secondary" onClick={onEnrich}>지금 만들기</button>
@@ -70,6 +71,12 @@ function FlightCard({ f }: { f: Flight }) {
         </div>
       </div>
       {f.bookingRef && <div className="small">예약번호: <b>{f.bookingRef}</b></div>}
+      <div className="row small" style={{ marginTop: 6, gap: 12 }}>
+        {f.flightNumber && <a href={flightStatusUrl(f.flightNumber)} target="_blank" rel="noopener noreferrer">실시간 운항 상태 ↗</a>}
+        {[f.departure.airportIata, f.arrival.airportIata].map((c) => c && AIRPORTS[c.toUpperCase()] ? (
+          <a key={c} href={AIRPORTS[c.toUpperCase()].url} target="_blank" rel="noopener noreferrer">{AIRPORTS[c.toUpperCase()].name} 공식 안내 ↗</a>
+        ) : null)}
+      </div>
 
       {v && v.status !== "match" && v.details.length > 0 && (
         <div className={`alert ${v.status === "unverified" ? "info" : "warn"}`} style={{ marginTop: 8 }}>

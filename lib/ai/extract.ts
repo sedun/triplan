@@ -55,7 +55,7 @@ export const ExtractOutput = z.object({
 });
 export type ExtractOutput = z.infer<typeof ExtractOutput>;
 
-const SYSTEM = `당신은 여행 일정표·항공권 예약 내역에서 정보를 "있는 그대로" 옮겨 적는 추출기입니다.
+export const EXTRACT_SYSTEM = `당신은 여행 일정표·항공권 예약 내역에서 정보를 "있는 그대로" 옮겨 적는 추출기입니다.
 
 절대 규칙:
 1. 입력(텍스트, 이미지, 문서)에 명시된 정보만 기록합니다. 편명·시간·공항·터미널·날짜를 추측하거나 보완하지 마세요.
@@ -71,7 +71,7 @@ const SYSTEM = `당신은 여행 일정표·항공권 예약 내역에서 정보
 
 export async function extractTrip(provider: AIProvider, input: AIInputPart[]): Promise<ExtractOutput> {
   const { data } = await runStructured(provider, {
-    system: SYSTEM,
+    system: EXTRACT_SYSTEM,
     input,
     result: {
       name: "submit_extraction",

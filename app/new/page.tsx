@@ -7,6 +7,7 @@ import { PlanEditor, planProblems } from "@/components/PlanEditor";
 import { api, ApiError, rememberTrip, setOwnerKey } from "@/lib/client/store";
 import { themeFor } from "@/lib/themes";
 import { ProviderSelect, useProviders } from "@/lib/client/useProviders";
+import { GeminiWeb } from "@/components/GeminiWeb";
 import type { TripPlan } from "@/lib/types";
 
 type UrlResult = { url: string; ok: boolean; reason?: string };
@@ -43,7 +44,29 @@ export default function NewTrip() {
   const [elapsed, setElapsed] = useState(0);
   const providers = useProviders();
   const [provider, setProvider] = useState<string | null>(null);
-  const activeProvider = provider ?? providers?.[0]?.id ?? null;
+  const [modeChoice, setMode] = useState<"ai" | "web" | "manual" | null>(null);
+  const mode = modeChoice ?? (providers === null ? null : providers.length ? "ai" : "web");
+  const activeProvider = mode === "ai" ? (provider ?? providers?.[0]?.id ?? null) : null;
+
+  const toReview = (p: TripPlan) => {
+    setPlan(p);
+    setError(null);
+    setPhase("review");
+    window.scrollTo({ top: 0 });
+  };
+  const startManual = () =>
+    toReview({
+      title: "",
+      summary: null,
+      startDate: null,
+      endDate: null,
+      destinations: [{ countryCode: "", countryName: "", city: null }],
+      flights: [],
+      days: [{ dayNumber: 1, date: null, title: null, items: [] }],
+      route: null,
+      missingInfo: [],
+      inputWarnings: [],
+    });
 
   useEffect(() => {
     if (phase !== "extracting") return;
@@ -122,7 +145,7 @@ export default function NewTrip() {
         owner: true,
         savedAt: new Date().toISOString(),
       });
-      router.push(`/t/${shareToken}?start=1`);
+      router.push(`/t/${shareToken}${mode === "ai" ? "?start=1" : ""}`);
     } catch (e) {
       setError((e as ApiError).message);
       setPhase("review");
@@ -150,7 +173,28 @@ export default function NewTrip() {
               </p>
             </div>
 
-            <div className="card stack">
+            {mode && (
+              <div className="tabs" role="tablist" style={{ position: "static" }}>
+                {([
+                  ["ai", "AI 자동 분석", !providers?.length],
+                  ["web", "Gemini 웹 (무료)", false],
+                  ["manual", "직접 입력", false],
+                ] as const).map(([k, label, disabled]) => (
+                  <button key={k} role="tab" aria-selected={mode === k} disabled={disabled}
+                    className={`tab ${mode === k ? "active" : ""}`} onClick={() => setMode(k)}
+                    title={disabled ? "서버에 AI API 키가 없습니다" : undefined}>{label}</button>
+                ))}
+              </div>
+            )}
+            {mode === "web" && <p className="small muted" style={{ margin: 0 }}>API 키 없이, 내 Gemini(무료)에 프롬프트를 붙여넣고 답변을 다시 붙여넣는 방식이에요. 결과는 저장 전 원문과 대조해 확인하세요.</p>}
+            {mode === "manual" && (
+              <div className="card stack">
+                <p className="small muted" style={{ margin: 0 }}>AI 없이 항공편과 일정을 직접 입력합니다.</p>
+                <div><button className="btn" onClick={startManual}>입력 양식 열기</button></div>
+              </div>
+            )}
+
+            {mode !== "manual" && <div className="card stack">
               <div className="field">
                 <label htmlFor="text">일정표 / 예약 내역 텍스트</label>
                 <textarea id="text" className="textarea" rows={8} value={text} onChange={(e) => setText(e.target.value)}
@@ -161,7 +205,7 @@ export default function NewTrip() {
                 <textarea id="urls" className="textarea" style={{ minHeight: 70 }} value={urls} onChange={(e) => setUrls(e.target.value)} placeholder="https://..." />
                 <span className="small muted">로그인이 필요하거나 자바스크립트로만 보이는 페이지는 읽을 수 없어요. 그런 경우 화면 캡처를 올려 주세요.</span>
               </div>
-              <div className="field">
+              {mode === "ai" && <div className="field">
                 <label>스크린샷 · PDF (최대 8개)</label>
                 <div
                   className={`dropzone ${drag ? "drag" : ""}`}
@@ -185,13 +229,11 @@ export default function NewTrip() {
                     ))}
                   </div>
                 )}
-              </div>
-            </div>
+              </div>}
+            </div>}
 
-            {providers && providers.length === 0 && (
-              <div className="alert error">서버에 AI API 키(ANTHROPIC_API_KEY 또는 GEMINI_API_KEY)가 설정되어 있지 않아 일정을 분석할 수 없습니다.</div>
-            )}
-            {providers && providers.length > 0 && (
+            {mode === "web" && <GeminiWeb text={text} urls={urls} onPlan={toReview} />}
+            {mode === "ai" && providers && providers.length > 0 && (
               <div className="card">
                 <ProviderSelect list={providers} value={activeProvider} onChange={setProvider} />
                 <div className="small muted" style={{ marginTop: 4 }}>선택한 AI가 이 여행의 추출·경로·준비물 생성에 쓰입니다. 나중에 여행 화면에서 바꿀 수 있어요.</div>
@@ -205,12 +247,12 @@ export default function NewTrip() {
             )}
             {error && <div className="alert error" style={{ whiteSpace: "pre-wrap" }}>{error}</div>}
 
-            <div className="row">
+            {mode === "ai" && <div className="row">
               <button className="btn" onClick={extract} disabled={phase === "extracting"}>
                 {phase === "extracting" ? <><span className="spinner" /> 분석 중… {elapsed}초</> : "일정 분석하기"}
               </button>
               {phase === "extracting" && <span className="small muted">이미지·문서가 많으면 1분 이상 걸릴 수 있어요.</span>}
-            </div>
+            </div>}
           </>
         ) : (
           plan && (

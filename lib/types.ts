@@ -141,7 +141,7 @@ export type ChecklistItem = {
   label: string;
   reason: string | null;
   priority: "essential" | "recommended";
-  source: "ai" | "user";
+  source: "ai" | "rule" | "user";
   checked: boolean;
   checkedAt: string | null;
 };

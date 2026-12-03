@@ -4,16 +4,22 @@ import { useEffect, useState } from "react";
 
 export type ProviderInfo = { id: "anthropic" | "gemini"; label: string; model: string };
 
-/** 서버에 키가 설정된 AI 목록 (null = 불러오는 중, 오프라인이면 빈 배열) */
-export function useProviders() {
-  const [list, setList] = useState<ProviderInfo[] | null>(null);
+export type ServerConfig = { providers: ProviderInfo[]; flightApi: boolean };
+
+/** 서버 설정: 키가 있는 AI 목록, 항공편 조회 API 여부 (null = 불러오는 중, 오프라인이면 빈 설정) */
+export function useServerConfig() {
+  const [cfg, setCfg] = useState<ServerConfig | null>(null);
   useEffect(() => {
     fetch("/api/config", { cache: "no-store" })
       .then((r) => r.json())
-      .then((d) => setList(d.providers ?? []))
-      .catch(() => setList([]));
+      .then((d) => setCfg({ providers: d.providers ?? [], flightApi: Boolean(d.flightApi) }))
+      .catch(() => setCfg({ providers: [], flightApi: false }));
   }, []);
-  return list;
+  return cfg;
+}
+
+export function useProviders() {
+  return useServerConfig()?.providers ?? null;
 }
 
 export function ProviderSelect({

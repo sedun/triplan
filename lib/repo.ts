@@ -172,20 +172,21 @@ export async function saveGeneratedChecklist(
   tripId: string,
   meta: ChecklistMeta,
   items: { travelerId: string | null; category: string; label: string; reason: string | null; priority: string }[],
+  source: "ai" | "rule" = "ai",
 ) {
   await db().begin(async (sql) => {
     // 재생성 시 기존 체크 상태를 (동승자, 항목명) 기준으로 이어받는다. 사용자가 직접 추가한 항목은 유지.
     const prev = await sql<{ traveler_id: string | null; label: string; checked: boolean; checked_at: Date | null }[]>`
-      select traveler_id, label, checked, checked_at from checklist_items where trip_id = ${tripId} and source = 'ai'`;
+      select traveler_id, label, checked, checked_at from checklist_items where trip_id = ${tripId} and source in ('ai', 'rule')`;
     const key = (t: string | null, l: string) => `${t ?? "common"}::${l.trim().toLowerCase()}`;
     const prevMap = new Map(prev.map((p) => [key(p.traveler_id, p.label), p]));
-    await sql`delete from checklist_items where trip_id = ${tripId} and source = 'ai'`;
+    await sql`delete from checklist_items where trip_id = ${tripId} and source in ('ai', 'rule')`;
     for (const [i, it] of items.entries()) {
       const p = prevMap.get(key(it.travelerId, it.label));
       await sql`
         insert into checklist_items (id, trip_id, traveler_id, category, label, reason, priority, source, checked, checked_at, position)
         values (${randomUUID()}, ${tripId}, ${it.travelerId}, ${it.category}, ${it.label}, ${it.reason},
-          ${it.priority}, 'ai', ${p?.checked ?? false}, ${p?.checked_at ?? null}, ${i})`;
+          ${it.priority}, ${source}, ${p?.checked ?? false}, ${p?.checked_at ?? null}, ${i})`;
     }
     await sql`update trips set checklist_meta = ${sql.json(meta as never)}, rev = rev + 1, updated_at = now() where id = ${tripId}`;
   });

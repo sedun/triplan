@@ -10,7 +10,7 @@ import { ItineraryTab } from "./ItineraryTab";
 import { FlightsTab } from "./FlightsTab";
 import { ChecklistTab } from "./ChecklistTab";
 import { ShareTab } from "./ShareTab";
-import { ProviderSelect, useProviders } from "@/lib/client/useProviders";
+import { ProviderSelect, useServerConfig } from "@/lib/client/useProviders";
 
 type Tab = "itinerary" | "flights" | "checklist" | "share";
 
@@ -37,7 +37,9 @@ function TripInner({ token, autoStart }: { token: string; autoStart: boolean }) 
   const [tab, setTab] = useState<Tab>("itinerary");
   const [jobError, setJobError] = useState<string | null>(null);
   const started = useRef(false);
-  const providers = useProviders();
+  const cfg = useServerConfig();
+  const providers = cfg?.providers ?? null;
+  const canEnrich = Boolean(cfg && (cfg.providers.length > 0 || cfg.flightApi));
   const [engine, setEngine] = useState<string | null>(null);
   const d = t.data;
   const owner = Boolean(d?.isOwner);
@@ -59,12 +61,12 @@ function TripInner({ token, autoStart }: { token: string; autoStart: boolean }) 
   };
 
   useEffect(() => {
-    if (!autoStart || started.current || !d || !owner) return;
+    if (!autoStart || started.current || !d || !owner || !cfg) return;
     started.current = true;
     history.replaceState(null, "", location.pathname);
-    if (d.enrich.status === "idle") void runEnrich();
+    if (d.enrich.status === "idle" && canEnrich) void runEnrich();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoStart, d, owner]);
+  }, [autoStart, d, owner, canEnrich]);
 
   if (t.loadError && !d) {
     return (
@@ -85,7 +87,7 @@ function TripInner({ token, autoStart }: { token: string; autoStart: boolean }) 
 
   const theme = THEMES[d.theme as ThemeKey] ?? THEMES.world;
   const plan = d.plan;
-  const stepDone = [Boolean(plan.route), d.checklist.length > 0, d.memos.length > 0];
+  const stepDone = [plan.flights.length > 0 || plan.days.some((x) => x.items.length > 0), d.checklist.length > 0, d.memos.length > 0];
 
   return (
     <div data-theme={d.theme}>
@@ -121,7 +123,7 @@ function TripInner({ token, autoStart }: { token: string; autoStart: boolean }) 
         {owner && (
           <div className="steps">
             {[
-              ["1단계", "경로·항공", "itinerary"],
+              ["1단계", "일정·항공", "itinerary"],
               ["2단계", "동승자·준비물", "checklist"],
               ["3단계", "메모·공유", "share"],
             ].map(([n, label, target], i) => (
@@ -143,22 +145,22 @@ function TripInner({ token, autoStart }: { token: string; autoStart: boolean }) 
           ))}
         </nav>
 
-        {(d.enrich.status === "running" || jobError || d.enrich.status === "error") && (
+        {(d.enrich.status === "running" || jobError || (canEnrich && d.enrich.status === "error")) && (
           <div className={`alert ${d.enrich.status === "running" ? "info" : "error"}`} style={{ marginTop: 8 }}>
             {d.enrich.status === "running" ? (
               <span className="row"><span className="spinner" /> 추천 경로·공항 안내를 만들고 항공편을 대조하는 중… (1~3분)</span>
             ) : (
               <div className="row">
                 <span>경로·항공 정보 생성 실패: {jobError ?? d.enrich.error}</span>
-                {owner && <button className="btn small secondary" onClick={runEnrich}>다시 시도</button>}
+                {owner && canEnrich && <button className="btn small secondary" onClick={runEnrich}>다시 시도</button>}
               </div>
             )}
           </div>
         )}
 
-        {tab === "itinerary" && <ItineraryTab data={d} owner={owner} token={token} mutate={t.mutate} onEnrich={runEnrich} onSaved={t.refresh} />}
-        {tab === "flights" && <FlightsTab data={d} owner={owner} onEnrich={runEnrich} />}
-        {tab === "checklist" && <ChecklistTab data={d} owner={owner} token={token} mutate={t.mutate} refresh={t.refresh} online={t.online} provider={aiEngine} />}
+        {tab === "itinerary" && <ItineraryTab data={d} owner={owner} token={token} mutate={t.mutate} onEnrich={canEnrich ? runEnrich : null} aiAvailable={Boolean(providers?.length)} onSaved={t.refresh} />}
+        {tab === "flights" && <FlightsTab data={d} owner={owner} onEnrich={canEnrich ? runEnrich : null} />}
+        {tab === "checklist" && <ChecklistTab data={d} owner={owner} token={token} mutate={t.mutate} refresh={t.refresh} online={t.online} provider={aiEngine} aiAvailable={Boolean(providers?.length)} />}
         {tab === "share" && <ShareTab data={d} owner={owner} token={token} />}
       </main>
 

@@ -13,11 +13,12 @@ type Props = {
   refresh: () => void;
   online: boolean;
   provider: string | null;
+  aiAvailable: boolean;
 };
 
 const COMMON = "common";
 
-export function ChecklistTab({ data, owner, token, mutate, refresh, online, provider }: Props) {
+export function ChecklistTab({ data, owner, token, mutate, refresh, online, provider, aiAvailable }: Props) {
   const [view, setView] = useState<string>("all");
   const [me, setMeState] = useState<string | null>(null);
   const [genError, setGenError] = useState<string | null>(null);
@@ -28,10 +29,11 @@ export function ChecklistTab({ data, owner, token, mutate, refresh, online, prov
     if (saved) setView(saved);
   }, [token]);
 
-  const generate = async () => {
+  const generate = async (rules: boolean) => {
     setGenError(null);
     try {
-      const p = api(`/api/trips/${token}/checklist${provider ? `?provider=${provider}` : ""}`, { method: "POST" }, getOwnerKey(token));
+      const q = rules ? "?mode=rules" : provider ? `?provider=${provider}` : "";
+      const p = api(`/api/trips/${token}/checklist${q}`, { method: "POST" }, getOwnerKey(token));
       setTimeout(refresh, 800);
       await p;
     } catch (e) {
@@ -56,11 +58,19 @@ export function ChecklistTab({ data, owner, token, mutate, refresh, online, prov
           <div className="row">
             <div style={{ flex: 1, minWidth: 200 }}>
               <b>준비물 체크리스트 {data.checklist.length ? "다시 만들기" : "만들기"}</b>
-              <div className="small muted">여행지의 전압·날씨·입국 요건을 검색해 확인하고, 동승자 연령대에 맞춰 만듭니다. 다시 만들어도 체크 상태와 직접 추가한 항목은 유지돼요.</div>
+              <div className="small muted">기본 목록은 여행지 전압·플러그, 날씨, 동승자 연령대 규칙으로 바로 만듭니다.{aiAvailable && " AI는 검색으로 여행지 특성을 더 반영합니다."} 다시 만들어도 체크 상태와 직접 추가한 항목은 유지돼요.</div>
             </div>
-            <button className="btn" onClick={generate} disabled={running || data.travelers.length === 0 || !online}>
-              {running ? <><span className="spinner" /> 생성 중…</> : data.checklist.length ? "다시 만들기" : "체크리스트 만들기"}
-            </button>
+            <div className="row">
+              <button className={`btn ${aiAvailable ? "secondary" : ""}`} onClick={() => generate(true)} disabled={running || data.travelers.length === 0 || !online}
+                title="여행지 정보표·날씨·연령대 규칙으로 즉시 생성 (AI 미사용)">
+                {running ? <><span className="spinner" /> 생성 중…</> : "기본 목록으로 만들기"}
+              </button>
+              {aiAvailable && (
+                <button className="btn" onClick={() => generate(false)} disabled={running || data.travelers.length === 0 || !online}>
+                  AI로 만들기
+                </button>
+              )}
+            </div>
           </div>
           {data.travelers.length === 0 && <div className="small muted" style={{ marginTop: 6 }}>먼저 동승자를 등록하고 저장하세요.</div>}
           {(genError || data.checklistJob.status === "error") && (
@@ -159,6 +169,7 @@ function Groups({ items, data, owner, mutate, view }: { items: ChecklistItem[]; 
                   <span className="label">{i.label}</span>
                   {i.priority === "essential" && <span className="badge bad">필수</span>}
                   {i.source === "user" && <span className="badge gray">직접 추가</span>}
+                  {i.source === "ai" && <span className="badge">AI</span>}
                 </div>
                 {i.reason && <div className="small muted">{i.reason}</div>}
                 {view === "all" && <div className="small muted">{i.category}</div>}
