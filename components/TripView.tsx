@@ -158,7 +158,8 @@ function TripInner({ token, autoStart }: { token: string; autoStart: boolean }) 
           </div>
         )}
 
-        {tab === "itinerary" && <ItineraryTab data={d} owner={owner} token={token} mutate={t.mutate} onEnrich={canEnrich ? runEnrich : null} aiAvailable={Boolean(providers?.length)} onSaved={t.refresh} />}
+        {tab === "itinerary" && <ItineraryTab data={d} owner={owner} token={token} mutate={t.mutate} onEnrich={canEnrich ? runEnrich : null} aiAvailable={Boolean(providers?.length)} onSaved={t.refresh}
+          online={t.online} provider={aiEngine} partners={cfg?.partners ?? []} />}
         {tab === "flights" && <FlightsTab data={d} owner={owner} onEnrich={canEnrich ? runEnrich : null} />}
         {tab === "checklist" && <ChecklistTab data={d} owner={owner} token={token} mutate={t.mutate} refresh={t.refresh} online={t.online} provider={aiEngine} aiAvailable={Boolean(providers?.length)} />}
         {tab === "share" && <ShareTab data={d} owner={owner} token={token} />}

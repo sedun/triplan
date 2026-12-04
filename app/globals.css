@@ -229,3 +229,12 @@ footer.site { padding: 28px 0 60px; color: var(--muted); font-size: 13px; text-a
 @media print {
   .topbar, .tabs, .steps, .btn, .status-bar, .memo-add { display: none !important; }
 }
+
+/* v3: AI 일정안 · 가족 팁 · 예약 연계 */
+.ai-item { border-left: 3px solid var(--accent); }
+.family-note { margin-top: 4px; padding: 4px 8px; border-radius: 8px; background: var(--ok-bg); color: var(--ok); }
+.warn-line { margin-top: 4px; color: var(--warn); }
+.travel-leg { padding: 4px 0 0 16px; }
+.proposal { border: 2px dashed var(--accent); border-radius: 14px; padding: 14px; background: #fff; }
+.proposal details { border-top: 1px solid var(--line); padding-top: 8px; }
+.proposal summary { cursor: pointer; }

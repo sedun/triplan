@@ -59,3 +59,19 @@ create index if not exists memos_trip_idx on memos(trip_id);
 
 -- v2: 여행별로 사용할 AI (anthropic | gemini)
 alter table trips add column if not exists ai_provider text;
+
+-- v3: AI 일정 생성 작업 상태
+alter table trips add column if not exists plan_status text not null default 'idle';
+alter table trips add column if not exists plan_error text;
+alter table trips add column if not exists plan_started_at timestamptz;
+
+-- v3: 예약 연계(여행사·액티비티) 클릭 기록 — 제휴 정산·추천 품질 개선용
+create table if not exists partner_clicks (
+  id bigserial primary key,
+  trip_id uuid references trips(id) on delete set null,
+  partner_id text not null,
+  kind text not null,
+  query text not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists partner_clicks_partner_idx on partner_clicks(partner_id, created_at);

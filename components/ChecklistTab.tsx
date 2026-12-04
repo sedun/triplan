@@ -210,7 +210,7 @@ function AddItem({ people, defaultTarget, mutate }: { people: { id: string; name
   );
 }
 
-function TravelersEditor({ data, token, onSaved, online }: { data: Snapshot; token: string; onSaved: () => void; online: boolean }) {
+export function TravelersEditor({ data, token, onSaved, online }: { data: Snapshot; token: string; onSaved: () => void; online: boolean }) {
   const [list, setList] = useState<Traveler[]>(data.travelers);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);

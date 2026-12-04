@@ -38,6 +38,8 @@ export type RunOptions<T extends z.ZodType> = {
   result: { name: string; description: string; schema: T };
   /** 검색 그라운딩 사용 여부 */
   webSearch?: { maxUses: number };
+  /** 입력에 있는 URL을 AI 쪽 도구(Claude web_fetch / Gemini URL context)로 직접 읽게 할지 */
+  urlFetch?: boolean;
   effort?: "low" | "medium" | "high";
 };
 
@@ -45,6 +47,8 @@ export type RunResult<T> = {
   data: T;
   /** 모델이 실제로 검색/열람한 출처 (출처 검증용) */
   visitedSources: SourceRef[];
+  /** AI가 실제로 본문을 읽어온 URL (urlFetch 결과 확인용) */
+  fetchedUrls: string[];
   provider: AIProvider;
   model: string;
 };

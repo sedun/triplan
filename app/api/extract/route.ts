@@ -3,6 +3,7 @@ import { extractTrip, extractionToPlan } from "@/lib/ai/extract";
 import { resolveProvider, type AIInputPart } from "@/lib/ai/runner";
 import { errorResponse, HttpError } from "@/lib/api";
 import { readUrl } from "@/lib/fetchUrl";
+import { readUrlViaAI } from "@/lib/ai/readPage";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -44,7 +45,17 @@ export async function POST(req: Request) {
       }
     }
 
-    const urlResults = await Promise.all(urls.map(readUrl));
+    // 1) 서버가 직접 읽기(내장 데이터 포함) → 2) 실패하면 AI 읽기 도구로 재시도 (열었다는 기록이 있어야 인정)
+    const urlResults = await Promise.all(
+      urls.map(async (u) => {
+        const r = await readUrl(u);
+        return !r.ok && r.retryWithAI ? readUrlViaAI(provider, r.url, r.reason) : r;
+      }),
+    );
+    for (const r of urlResults) {
+      if (r.ok && r.viaAI) warnings.push(`${r.url}: 서버에서 직접 읽지 못해 AI 읽기 도구로 가져온 내용입니다. 저장 전 원문과 꼭 비교하세요.`);
+      if (r.ok && r.embedded) warnings.push(`${r.url}: 화면 글자 대신 페이지에 들어 있는 데이터에서 읽었습니다. 저장 전 원문과 비교하세요.`);
+    }
     for (const r of urlResults) {
       if (!r.ok) {
         warnings.push(`URL을 읽지 못해 제외했습니다: ${r.url} — ${r.reason}`);
@@ -82,5 +93,5 @@ export async function POST(req: Request) {
 }
 
 function strip(rs: Awaited<ReturnType<typeof readUrl>>[]) {
-  return rs.map((r) => (r.ok ? { url: r.url, ok: true } : { url: r.url, ok: false, reason: r.reason }));
+  return rs.map((r) => (r.ok ? { url: r.url, ok: true, via: r.viaAI ? "ai" : r.embedded ? "embedded" : "server" } : { url: r.url, ok: false, reason: r.reason }));
 }

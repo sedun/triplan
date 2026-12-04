@@ -26,7 +26,7 @@ export function buildExtractPrompt(requestId: string, inputs: string[]): string 
     "<출력 형식>",
     "설명 없이 ```json 코드블록 하나만 출력하세요. 형식:",
     `{"requestId": "${requestId}", "result": <아래 스키마를 따르는 객체>}`,
-    "웹 검색으로 정보를 보충하지 마세요. 입력에 없는 값은 null 입니다.",
+    "웹 검색으로 정보를 보충하지 마세요(<open_urls>에 있는 주소를 여는 것만 허용). 입력에 없는 값은 null 입니다.",
     "스키마:",
     JSON.stringify(schema),
     "</출력 형식>",

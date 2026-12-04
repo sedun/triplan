@@ -43,6 +43,32 @@
 - 모델 과부하(503)는 간격을 늘려 3번 재시도 후 에러로 알린다. 잦으면 `GEMINI_MODEL`을 바꾼다
 - Gemini 출처 링크는 Google의 리다이렉트 주소(`vertexaisearch.cloud.google.com/...`)이며 클릭하면 원문으로 이동한다
 
+## URL 읽기
+
+1. 서버가 페이지를 직접 읽는다. 화면 글자가 없는(자바스크립트로 그리는) 페이지는 HTML 속 데이터(JSON-LD, Next.js/Nuxt 초기 상태, 메타 태그)에서 글자 값을 뽑는다.
+2. 그래도 못 읽으면(차단·시간 초과 등) AI 쪽 읽기 도구(Claude web_fetch, Gemini URL context)로 다시 읽는다. **AI가 실제로 그 페이지를 열었다는 기록이 있을 때만** 결과를 쓰고, 아니면 "읽지 못함"으로 알린다(주소만 보고 짐작 금지).
+3. Gemini 웹 붙여넣기 방식에서는 서버가 못 읽은 URL을 Gemini가 직접 열도록 프롬프트에 넣는다.
+4. 로그인이 필요한 예약 페이지는 어떤 방법으로도 읽을 수 없다 → 캡처 업로드 안내.
+
+## 가족 맞춤 일정 (AI 일정안)
+
+- 일정 탭의 **가족 맞춤 일정**: 동승자 + 여행 속도, 하루 일과, 낮잠 시간, 유모차, 이동 배려, 이동 수단, 숙소, 관심사를 받는다 (`plan.family`).
+- **AI로 일정안 만들기** (`POST /api/trips/:token/plan`, `lib/ai/planner.ts`):
+  - 확정 일정(입력·예약)은 id로 고정하고 빈 시간만 채운다. AI가 빠뜨린 확정 일정은 원래 날짜로 되돌린다.
+  - 웹 검색으로 영업일·연령 제한을 확인하고, 실제 열람한 출처만 남긴다.
+  - 결과는 `plan.proposal`(일정안)로 저장되고, 사용자가 **적용**해야 일정이 바뀐다. 확정 일정의 메모는 유지.
+- **현실성 검증** (`validateDays`):
+  - `GOOGLE_MAPS_API_KEY`가 있으면 장소 존재·폐업 여부·그 날 영업시간(Places API), 일정 사이 이동 시간(Routes API)을 확인한다.
+  - 키가 없으면 이동 시간은 AI 추정치로 표시한다.
+  - 규칙: 이동 시간보다 간격이 짧은 일정, 낮잠 시간 겹침, 일과 밖 일정, 항공편 도착 직후·출발 3시간 전 일정, 여행 속도보다 많은 일정에 경고를 붙인다.
+
+## 예약 연계 (여행사·액티비티)
+
+- AI 일정안의 각 일정에 예약 힌트(`booking: {kind, keywords}`)가 붙는다: activity / tour / ticket / transfer / restaurant / lodging.
+- 일정 카드의 **예약 알아보기** → 파트너 링크. 링크는 항상 서버가 만든다(`/api/go`, 오픈 리다이렉트 방지). 클릭은 `partner_clicks`에 기록된다(제휴 정산·추천 개선용).
+- 기본 파트너는 Google 검색/지도. 제휴사는 `PARTNER_LINKS` 환경변수로 코드 수정 없이 추가하고 화면에 '제휴'로 표시한다.
+- 실시간 상품·가격 API(여행사·액티비티 플랫폼)를 붙일 때는 `lib/partners/index.ts`에 공급자를 추가한다.
+
 ## AI 없이 쓰기 (키 0개로 동작)
 
 API 키가 하나도 없어도 서비스가 동작합니다. 일정 입력 화면(/new)의 세 가지 방식:
@@ -89,7 +115,7 @@ npm run dev                   # http://localhost:3000
 
 1. Vercel에서 GitHub 저장소 Import
 2. Storage → Postgres(Neon) 생성 후 프로젝트에 연결 (`DATABASE_URL` 자동 설정)
-3. 선택 환경변수: `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_MODEL`, `AERODATABOX_API_KEY`. AI 키가 없어도 Gemini 웹·직접 입력·기본 체크리스트로 동작
+3. 선택 환경변수: `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_MODEL`, `AERODATABOX_API_KEY`, `GOOGLE_MAPS_API_KEY`, `PARTNER_LINKS`. AI 키가 없어도 Gemini 웹·직접 입력·기본 체크리스트로 동작
 4. Redeploy. 빌드(`npm run build`)가 먼저 `db/schema.sql`을 적용하므로 테이블을 따로 만들 필요가 없다 (여러 번 실행해도 데이터 유지)
 5. AI 라우트는 `maxDuration = 300`초. 경로·체크리스트 생성은 1~3분 걸릴 수 있어 Hobby 요금제 제한에 걸리면 Pro 필요
 6. 서버리스 요청 크기 제한(4.5MB) 때문에 이미지는 브라우저에서 2000px JPEG로 줄여 올리고, 파일당 4MB로 제한

@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { PublicPartner } from "@/lib/partners";
 
 export type ProviderInfo = { id: "anthropic" | "gemini"; label: string; model: string };
 
-export type ServerConfig = { providers: ProviderInfo[]; flightApi: boolean };
+export type ServerConfig = { providers: ProviderInfo[]; flightApi: boolean; maps: boolean; partners: PublicPartner[] };
 
 /** 서버 설정: 키가 있는 AI 목록, 항공편 조회 API 여부 (null = 불러오는 중, 오프라인이면 빈 설정) */
 export function useServerConfig() {
@@ -12,8 +13,8 @@ export function useServerConfig() {
   useEffect(() => {
     fetch("/api/config", { cache: "no-store" })
       .then((r) => r.json())
-      .then((d) => setCfg({ providers: d.providers ?? [], flightApi: Boolean(d.flightApi) }))
-      .catch(() => setCfg({ providers: [], flightApi: false }));
+      .then((d) => setCfg({ providers: d.providers ?? [], flightApi: Boolean(d.flightApi), maps: Boolean(d.maps), partners: d.partners ?? [] }))
+      .catch(() => setCfg({ providers: [], flightApi: false, maps: false, partners: [] }));
   }, []);
   return cfg;
 }

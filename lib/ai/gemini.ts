@@ -1,4 +1,4 @@
-import { ApiError, GoogleGenAI, ThinkingLevel, type Content, type GenerateContentResponse, type Part } from "@google/genai";
+import { ApiError, GoogleGenAI, ThinkingLevel, UrlRetrievalStatus, type Content, type GenerateContentResponse, type Part, type Tool } from "@google/genai";
 import { z } from "zod";
 import type { SourceRef } from "@/lib/types";
 import { AIError, zodIssues, type AIInputPart, type RunOptions, type RunResult } from "./common";
@@ -91,8 +91,12 @@ export async function runGemini<T extends z.ZodType>(opts: RunOptions<T>): Promi
   const userParts = toParts(opts.input);
   let sources: SourceRef[] = [];
   const extraParts: Part[] = [];
+  const fetchedUrls: string[] = [];
 
-  if (opts.webSearch) {
+  if (opts.webSearch || opts.urlFetch) {
+    const tools: Tool[] = [];
+    if (opts.webSearch) tools.push({ googleSearch: {} });
+    if (opts.urlFetch) tools.push({ urlContext: {} });
     const research = await call(() =>
       ai.models.generateContent({
         model: GEMINI_MODEL,
@@ -102,9 +106,9 @@ export async function runGemini<T extends z.ZodType>(opts: RunOptions<T>): Promi
             opts.system +
             `
 
-[지금은 조사 단계입니다] Google 검색으로 위 작업에 필요한 사실을 확인하고, 확인한 사실만 한국어 메모로 정리하세요.
+[지금은 조사 단계입니다] Google 검색으로 ${opts.urlFetch ? "입력에 있는 URL 페이지를 직접 열어 읽고, " : ""}위 작업에 필요한 사실을 확인하고, 확인한 사실만 한국어 메모로 정리하세요.
 각 사실에 근거가 된 사이트를 함께 적고, 확인하지 못한 것은 '확인 못 함'이라고 쓰세요. JSON은 아직 만들지 마세요.`,
-          tools: [{ googleSearch: {} }],
+          tools,
           thinkingConfig: thinking,
           maxOutputTokens: 32768,
         },
@@ -116,6 +120,12 @@ export async function runGemini<T extends z.ZodType>(opts: RunOptions<T>): Promi
     for (const c of research.candidates?.[0]?.groundingMetadata?.groundingChunks ?? []) {
       const w = c.web;
       if (w?.uri && !seen.has(w.uri)) seen.set(w.uri, { title: w.title || w.domain || w.uri, url: w.uri });
+    }
+    for (const m of research.candidates?.[0]?.urlContextMetadata?.urlMetadata ?? []) {
+      if (m.retrievedUrl && m.urlRetrievalStatus === UrlRetrievalStatus.URL_RETRIEVAL_STATUS_SUCCESS) {
+        fetchedUrls.push(m.retrievedUrl);
+        if (!seen.has(m.retrievedUrl)) seen.set(m.retrievedUrl, { title: m.retrievedUrl, url: m.retrievedUrl });
+      }
     }
     sources = [...seen.values()];
     const list = sources.map((s, i) => `S${i + 1}: ${s.title}`).join("\n") || "(검색 출처 없음)";
@@ -151,7 +161,7 @@ export async function runGemini<T extends z.ZodType>(opts: RunOptions<T>): Promi
     try {
       json = JSON.parse(text);
       const parsed = opts.result.schema.safeParse(resolveSourceIds(json, sources));
-      if (parsed.success) return { data: parsed.data, visitedSources: sources, provider: "gemini", model: GEMINI_MODEL };
+      if (parsed.success) return { data: parsed.data, visitedSources: sources, fetchedUrls, provider: "gemini", model: GEMINI_MODEL };
       problem = zodIssues(parsed.error);
     } catch {
       problem = "JSON 형식이 아닙니다.";

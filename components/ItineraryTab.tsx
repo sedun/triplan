@@ -5,8 +5,10 @@ import { api, ApiError, getOwnerKey, type PendingOp, type Snapshot } from "@/lib
 import type { Memo, TripPlan } from "@/lib/types";
 import { PlanEditor, planProblems } from "./PlanEditor";
 import { Sources } from "./Sources";
-
-const mapSearch = (q: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
+import { FamilyPlanner } from "./FamilyPlanner";
+import { ProposalView } from "./ProposalView";
+import { ItemCard, TravelLeg, type LinkCtx } from "./ItemCard";
+import type { PublicPartner } from "@/lib/partners";
 
 function dayRouteUrl(places: string[]): string | null {
   if (places.length < 2) return null;
@@ -25,10 +27,15 @@ type Props = {
   onEnrich: (() => void) | null;
   aiAvailable: boolean;
   onSaved: () => void;
+  online: boolean;
+  provider: string | null;
+  partners: PublicPartner[];
 };
 
-export function ItineraryTab({ data, owner, token, mutate, onEnrich, aiAvailable, onSaved }: Props) {
+export function ItineraryTab({ data, owner, token, mutate, onEnrich, aiAvailable, onSaved, online, provider, partners }: Props) {
   const plan = data.plan;
+  const dest = plan.destinations[0];
+  const linkCtx: LinkCtx = { token, city: dest?.city ?? null, country: dest?.countryCode ?? null, date: null, partners };
   const [editing, setEditing] = useState<TripPlan | null>(null);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -83,6 +90,9 @@ export function ItineraryTab({ data, owner, token, mutate, onEnrich, aiAvailable
         </div>
       )}
 
+      {owner && <FamilyPlanner data={data} token={token} online={online} aiAvailable={aiAvailable} provider={provider} onChanged={onSaved} />}
+      {owner && plan.proposal && <ProposalView data={data} token={token} proposal={plan.proposal} ctx={linkCtx} onChanged={onSaved} />}
+
       {plan.missingInfo.length > 0 && (
         <div className="alert warn" style={{ marginTop: 10 }}>
           <b>확인이 필요한 정보</b>
@@ -126,14 +136,10 @@ export function ItineraryTab({ data, owner, token, mutate, onEnrich, aiAvailable
               ))}
               {day.items.map((it) => (
                 <div key={it.id}>
-                  <div className="tl-item card" style={{ marginTop: 8 }}>
-                    {it.time && <span className="time">{it.time}</span>}
-                    <b>{it.title}</b>
-                    {it.location && <div className="small muted">📍 <a href={mapSearch(it.location)} target="_blank" rel="noopener noreferrer">{it.location}</a></div>}
-                    {it.description && <div className="small" style={{ marginTop: 4 }}>{it.description}</div>}
-                  </div>
+                  <ItemCard it={it} ctx={{ ...linkCtx, date: day.date }} />
                   <MemoList memos={memosFor(day.dayNumber, it.id)} owner={owner} mutate={mutate} />
                   {owner && <AddMemo day={day.dayNumber} after={it.id} mutate={mutate} label="+ 메모" />}
+                  {it.travelToNext && <TravelLeg t={it.travelToNext} />}
                 </div>
               ))}
             </div>

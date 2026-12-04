@@ -24,6 +24,9 @@ type TripRow = {
   checklist_status: JobStatus;
   checklist_error: string | null;
   checklist_started_at: Date | null;
+  plan_status: JobStatus;
+  plan_error: string | null;
+  plan_started_at: Date | null;
   rev: string;
   updated_at: Date;
 };
@@ -69,6 +72,7 @@ export async function loadState(row: TripRow): Promise<TripState> {
   ]);
   const enrichStatus = jobStatus(row.enrich_status, row.enrich_started_at);
   const checklistStatus = jobStatus(row.checklist_status, row.checklist_started_at);
+  const planStatus = jobStatus(row.plan_status, row.plan_started_at);
   return {
     shareToken: row.share_token,
     title: row.title,
@@ -103,6 +107,10 @@ export async function loadState(row: TripRow): Promise<TripState> {
       status: checklistStatus,
       error: checklistStatus === "error" ? (row.checklist_error ?? "작업이 시간 내에 끝나지 않았습니다. 다시 시도하세요.") : null,
     },
+    planJob: {
+      status: planStatus,
+      error: planStatus === "error" ? (row.plan_error ?? "작업이 시간 내에 끝나지 않았습니다. 다시 시도하세요.") : null,
+    },
     rev: Number(row.rev),
     updatedAt: row.updated_at.toISOString(),
   };
@@ -126,25 +134,24 @@ export async function setAiProvider(tripId: string, p: AIProvider) {
   await db()`update trips set ai_provider = ${p} where id = ${tripId} and ai_provider is distinct from ${p}`;
 }
 
-export async function tryStartJob(tripId: string, job: "enrich" | "checklist"): Promise<boolean> {
+export type JobKind = "enrich" | "checklist" | "plan";
+
+export async function tryStartJob(tripId: string, job: JobKind): Promise<boolean> {
   const cutoff = new Date(Date.now() - STALE_JOB_MS);
-  const rows =
-    job === "enrich"
-      ? await db()`
-          update trips set enrich_status = 'running', enrich_error = null, enrich_started_at = now(), rev = rev + 1, updated_at = now()
-          where id = ${tripId} and (enrich_status <> 'running' or enrich_started_at < ${cutoff}) returning id`
-      : await db()`
-          update trips set checklist_status = 'running', checklist_error = null, checklist_started_at = now(), rev = rev + 1, updated_at = now()
-          where id = ${tripId} and (checklist_status <> 'running' or checklist_started_at < ${cutoff}) returning id`;
+  const sql = db();
+  const [st, er, at] = [`${job}_status`, `${job}_error`, `${job}_started_at`];
+  const rows = await sql`
+    update trips set ${sql(st)} = 'running', ${sql(er)} = null, ${sql(at)} = now(), rev = rev + 1, updated_at = now()
+    where id = ${tripId} and (${sql(st)} <> 'running' or ${sql(at)} < ${cutoff}) returning id`;
   return rows.length > 0;
 }
 
-export async function finishJob(tripId: string, job: "enrich" | "checklist", error: string | null) {
-  const status = error ? "error" : "done";
-  if (job === "enrich")
-    await db()`update trips set enrich_status = ${status}, enrich_error = ${error}, rev = rev + 1, updated_at = now() where id = ${tripId}`;
-  else
-    await db()`update trips set checklist_status = ${status}, checklist_error = ${error}, rev = rev + 1, updated_at = now() where id = ${tripId}`;
+export async function finishJob(tripId: string, job: JobKind, error: string | null) {
+  const sql = db();
+  await sql`
+    update trips set ${sql(`${job}_status`)} = ${error ? "error" : "done"}, ${sql(`${job}_error`)} = ${error},
+      rev = rev + 1, updated_at = now()
+    where id = ${tripId}`;
 }
 
 /* ---------- 동승자 ---------- */

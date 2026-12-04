@@ -68,6 +68,8 @@ export async function runAnthropic<T extends z.ZodType>(opts: RunOptions<T>): Pr
   if (opts.webSearch) {
     tools.push({ type: "web_search_20260209", name: "web_search", max_uses: opts.webSearch.maxUses });
     tools.push({ type: "web_fetch_20260209", name: "web_fetch", max_uses: opts.webSearch.maxUses });
+  } else if (opts.urlFetch) {
+    tools.push({ type: "web_fetch_20260209", name: "web_fetch", max_uses: 6 });
   }
   tools.push({
     name: resultTool.name,
@@ -78,6 +80,7 @@ export async function runAnthropic<T extends z.ZodType>(opts: RunOptions<T>): Pr
 
   const messages: BetaMessageParam[] = [{ role: "user", content: toBlocks(opts.input) }];
   const visited = new Map<string, SourceRef>();
+  const fetched = new Set<string>();
 
   for (let round = 0; round < MAX_ROUNDS; round++) {
     let msg;
@@ -104,7 +107,7 @@ export async function runAnthropic<T extends z.ZodType>(opts: RunOptions<T>): Pr
       throw toAIError(err);
     }
 
-    collectSources(msg.content, visited);
+    collectSources(msg.content, visited, fetched);
 
     if (msg.stop_reason === "refusal") {
       throw new AIError("refusal", "AI가 이 요청을 처리하지 않았습니다. 입력 내용을 확인 후 다시 시도하세요.", 422);
@@ -124,7 +127,7 @@ export async function runAnthropic<T extends z.ZodType>(opts: RunOptions<T>): Pr
     if (call) {
       const parsed = resultTool.schema.safeParse(call.input);
       if (parsed.success) {
-        return { data: parsed.data, visitedSources: [...visited.values()], provider: "anthropic", model: ANTHROPIC_MODEL };
+        return { data: parsed.data, visitedSources: [...visited.values()], fetchedUrls: [...fetched], provider: "anthropic", model: ANTHROPIC_MODEL };
       }
       const issues = zodIssues(parsed.error);
       messages.push({
@@ -161,7 +164,7 @@ export async function runAnthropic<T extends z.ZodType>(opts: RunOptions<T>): Pr
   throw new AIError("bad_output", "AI가 올바른 형식의 결과를 내지 못했습니다. 다시 시도하세요.", 502);
 }
 
-function collectSources(blocks: BetaContentBlock[], into: Map<string, SourceRef>) {
+function collectSources(blocks: BetaContentBlock[], into: Map<string, SourceRef>, fetched: Set<string>) {
   for (const b of blocks) {
     if (b.type === "web_search_tool_result" && Array.isArray(b.content)) {
       for (const r of b.content) into.set(normUrl(r.url), { title: r.title, url: r.url });
@@ -169,6 +172,7 @@ function collectSources(blocks: BetaContentBlock[], into: Map<string, SourceRef>
       const c = b.content as { type?: string; url?: string; content?: { title?: string | null } };
       if (c?.type === "web_fetch_result" && c.url) {
         into.set(normUrl(c.url), { title: c.content?.title ?? c.url, url: c.url });
+        fetched.add(c.url);
       }
     }
   }
