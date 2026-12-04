@@ -87,11 +87,12 @@ npm run dev                   # http://localhost:3000
 
 ## Vercel 배포
 
-1. 저장소 연결 → Storage에서 Postgres(Neon) 추가 (`DATABASE_URL` 자동 설정, 풀러 URL 사용 가능)
-2. 환경변수 `ANTHROPIC_API_KEY` (선택: `AERODATABOX_API_KEY`, `TRIPLAN_MODEL`)
-3. 최초 1회 `DATABASE_URL=... npm run db:migrate`
-4. AI 라우트는 `maxDuration = 300`초. 경로·체크리스트 생성은 검색을 포함해 1~3분 걸릴 수 있다
-5. 서버리스 요청 크기 제한(4.5MB) 때문에 이미지는 브라우저에서 2000px JPEG로 줄여 올리고, 파일당 4MB로 제한
+1. Vercel에서 GitHub 저장소 Import
+2. Storage → Postgres(Neon) 생성 후 프로젝트에 연결 (`DATABASE_URL` 자동 설정)
+3. 선택 환경변수: `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_MODEL`, `AERODATABOX_API_KEY`. AI 키가 없어도 Gemini 웹·직접 입력·기본 체크리스트로 동작
+4. Redeploy. 빌드(`npm run build`)가 먼저 `db/schema.sql`을 적용하므로 테이블을 따로 만들 필요가 없다 (여러 번 실행해도 데이터 유지)
+5. AI 라우트는 `maxDuration = 300`초. 경로·체크리스트 생성은 1~3분 걸릴 수 있어 Hobby 요금제 제한에 걸리면 Pro 필요
+6. 서버리스 요청 크기 제한(4.5MB) 때문에 이미지는 브라우저에서 2000px JPEG로 줄여 올리고, 파일당 4MB로 제한
 
 ## 알려진 한계 / 다음 단계
 
